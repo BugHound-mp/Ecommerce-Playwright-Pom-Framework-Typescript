@@ -44,11 +44,11 @@ export class CheckoutPage {
     }
 
     // Select shipping address
-    async selectShippingAddressByIndex(index: string): Promise<void> {
+    async selectShippingAddressByIndex(index: number): Promise<void> {
         await expect(this.shippingAddressSelect).toBeVisible();
 
         await this.shippingAddressSelect.selectOption({
-            index: Number(index)
+            index: index
         });
     }
 
