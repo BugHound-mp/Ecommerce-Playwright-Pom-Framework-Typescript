@@ -2,141 +2,160 @@
 import { Page, Locator, expect } from '@playwright/test';
 
 export class CheckoutPage {
-    readonly page: Page;
-    readonly loginPageLink: Locator;
-    readonly shippingAddressSelect: Locator;
-    readonly shippingMethodsButton: Locator;
-    readonly paymentMethodsButton: Locator;
-    readonly confirmOrderButton: Locator;
-    readonly orderPlacedHeading: Locator;
+  readonly page: Page;
 
-    constructor(page: Page) {
-        this.page = page;
+  readonly loginPageLink: Locator;
+  readonly shippingAddressSelect: Locator;
+  readonly shippingMethodsButton: Locator;
+  readonly paymentMethodsButton: Locator;
+  readonly confirmOrderButton: Locator;
+  readonly orderPlacedHeading: Locator;
 
-        this.loginPageLink = page.getByRole('link', {
-            name: 'login page'
-        });
+  constructor(page: Page) {
+    this.page = page;
 
-        this.shippingAddressSelect = page.locator(
-            '#input-shipping-address'
+    this.loginPageLink = page.getByText('login page', { exact: false });
+
+    this.shippingAddressSelect = page.locator('#input-shipping-address');
+
+    this.shippingMethodsButton = page.locator('#button-shipping-methods');
+
+    this.paymentMethodsButton = page.locator('#button-payment-methods');
+
+    this.confirmOrderButton = page.locator('#button-confirm');
+
+    this.orderPlacedHeading = page.getByRole('heading', {
+      name: /your order has been placed/i
+    });
+  }
+
+  async clickLoginPage(): Promise<void> {
+    await expect(this.loginPageLink).toBeVisible();
+    await this.loginPageLink.click();
+  }
+
+  async selectShippingAddressByIndex(index: number): Promise<void> {
+    await expect(this.shippingAddressSelect).toBeVisible();
+
+    await this.shippingAddressSelect.selectOption({
+      index: index
+    });
+  }
+
+  async continueShipping(): Promise<void> {
+    const shippingDialog = this.page.locator('#modal-shipping');
+
+    // Open shipping method selection.
+    await expect(this.shippingMethodsButton).toBeVisible();
+    await this.shippingMethodsButton.click();
+
+    await expect(shippingDialog).toBeVisible();
+
+    // Select Flat Shipping Rate.
+    const flatRate = shippingDialog.getByRole('radio', {
+      name: /Flat Shipping Rate/
+    });
+
+    await expect(flatRate).toBeVisible();
+    await flatRate.check();
+    await expect(flatRate).toBeChecked();
+
+    const continueButton = shippingDialog.getByRole('button', {
+      name: 'Continue'
+    });
+
+    await expect(continueButton).toBeEnabled();
+
+    // Listen for the shipping-method request before clicking Continue.
+    const responsePromise = this.page
+      .waitForResponse(
+        response =>
+          response.url().includes('checkout/shipping_method') &&
+          response.request().method() === 'POST',
+        { timeout: 15000 }
+      )
+      .catch(() => null);
+
+    await continueButton.click();
+
+    const response = await responsePromise;
+
+    if (response) {
+      console.log('Shipping response status:', response.status());
+
+      const responseBody = await response.text();
+      console.log('Shipping response:', responseBody);
+
+      if (!response.ok()) {
+        throw new Error(
+          `Shipping request failed with status ${response.status()}`
         );
-
-        this.shippingMethodsButton = page.locator(
-            '#button-shipping-methods'
-        );
-
-        this.paymentMethodsButton = page.locator(
-            '#button-payment-methods'
-        );
-
-        this.confirmOrderButton = page.getByRole('button', {
-            name: 'Confirm Order'
-        });
-
-        this.orderPlacedHeading = page.getByRole('heading', {
-            name: 'Your order has been placed!'
-        });
+      }
+    } else {
+      console.log('No matching shipping response was detected.');
     }
 
-    // Login page
-    async clickLoginPage(): Promise<void> {
-        await this.loginPageLink.click();
+    // Confirm the shipping modal closes successfully.
+    try {
+      await expect(shippingDialog).toBeHidden({ timeout: 15000 });
+    } catch (error) {
+      const modalText = await shippingDialog.innerText().catch(() => '');
+
+      console.log('SHIPPING MODAL STILL OPEN:', modalText);
+
+      throw new Error(
+        'Shipping method selection failed. Check the shipping response and modal message.'
+      );
     }
+  }
 
-    // Select shipping address
-    async selectShippingAddressByIndex(index: number): Promise<void> {
-        await expect(this.shippingAddressSelect).toBeVisible();
+  async continuePayment(): Promise<void> {
+    const paymentDialog = this.page.locator('#modal-payment');
 
-        await this.shippingAddressSelect.selectOption({
-            index: index
-        });
-    }
+    // Open payment method selection.
+    await expect(this.paymentMethodsButton).toBeVisible();
+    await this.paymentMethodsButton.click();
 
-    // Select shipping method
-    async continueShipping(): Promise<void> {
-        const shippingDialog = this.page.locator('#modal-shipping');
+    await expect(paymentDialog).toBeVisible();
 
-        // Open shipping method options
-        await this.shippingMethodsButton.click();
+    // Select Cash On Delivery.
+    const cashOnDelivery = paymentDialog.getByRole('radio', {
+      name: /Cash On Delivery/i
+    });
 
-        await expect(shippingDialog).toBeVisible();
+    await expect(cashOnDelivery).toBeVisible();
+    await cashOnDelivery.check();
+    await expect(cashOnDelivery).toBeChecked();
 
-        // Select Flat Shipping Rate
-        const flatRate = shippingDialog.getByRole('radio', {
-            name: /Flat Shipping Rate/
-        });
+    const continueButton = paymentDialog.getByRole('button', {
+      name: 'Continue'
+    });
 
-        await expect(flatRate).toBeVisible();
+    await expect(continueButton).toBeEnabled();
 
-        // Explicitly click the shipping radio
-        await flatRate.click();
+    await continueButton.click();
 
-        await expect(flatRate).toBeChecked();
+    // Confirm payment modal closes.
+    await expect(paymentDialog).toBeHidden({ timeout: 15000 });
 
-        // Continue
-        const continueButton = shippingDialog.getByRole('button', {
-            name: 'Continue'
-        });
+    // Confirm the order button becomes available.
+    await expect(this.confirmOrderButton).toBeEnabled({
+      timeout: 15000
+    });
+  }
 
-        await expect(continueButton).toBeEnabled();
+  async confirmOrder(): Promise<void> {
+    await expect(this.confirmOrderButton).toBeVisible();
+    await expect(this.confirmOrderButton).toBeEnabled();
 
-        await continueButton.click();
+    await this.confirmOrderButton.click();
 
-        // Wait for shipping selection to finish
-        await expect(shippingDialog).toBeHidden({
-            timeout: 15000
-        });
-    }
+    await expect(this.orderPlacedHeading).toBeVisible({
+      timeout: 30000
+    });
+  }
 
-    // Select payment method
-    async continuePayment(): Promise<void> {
-
-        // Ensure shipping dialog is closed
-        const shippingDialog = this.page.locator('#modal-shipping');
-
-        await expect(shippingDialog).toBeHidden();
-
-        // Open payment method options
-        await this.paymentMethodsButton.click();
-
-        const paymentDialog = this.page.getByRole('dialog').filter({
-            hasText: 'Payment method options'
-        });
-
-        await expect(paymentDialog).toBeVisible();
-
-        // Select Cash On Delivery
-        const cashOnDelivery = paymentDialog.getByRole('radio', {
-            name: /Cash On Delivery/
-        });
-
-        await cashOnDelivery.check();
-
-        // Continue payment
-        const continueButton = paymentDialog.getByRole('button', {
-            name: 'Continue'
-        });
-
-        await continueButton.click();
-
-        // Wait for payment selection to finish
-        await expect(paymentDialog).toBeHidden({
-            timeout: 15000
-        });
-
-        // Verify Confirm Order is enabled
-        await expect(this.confirmOrderButton).toBeEnabled();
-    }
-
-    // Confirm order
-    async confirmOrder(): Promise<void> {
-        await expect(this.confirmOrderButton).toBeEnabled();
-
-        await this.confirmOrderButton.click();
-    }
-
-    // Verify order confirmation
-    async isOrderPlacedVisible(): Promise<void> {
-        await expect(this.orderPlacedHeading).toBeVisible();
-    }
+  async isOrderPlacedVisible(): Promise<boolean> {
+    return await this.orderPlacedHeading.isVisible();
+  }
 }
