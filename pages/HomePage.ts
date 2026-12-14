@@ -1,4 +1,5 @@
-import { Page, Locator } from '@playwright/test';
+
+import { Page, Locator, expect } from '@playwright/test';
 
 export class HomePage {
     readonly page: Page;
@@ -13,13 +14,16 @@ export class HomePage {
 
         // Header / Top Navigation
         this.myAccountIcon = page.locator('.fa-solid.fa-user');
+
         this.laptopsAndNotebooksMenu = page.getByRole('link', {
             name: 'Laptops & Notebooks',
             exact: true
         });
+
         this.showAllLaptopsAndNotebooks = page.getByRole('link', {
             name: 'Show All Laptops & Notebooks'
         });
+
         this.checkoutLink = page.getByRole('link', {
             name: ' Checkout'
         });
@@ -31,7 +35,9 @@ export class HomePage {
     }
 
     async goto(): Promise<void> {
-        await this.page.goto('https://cloudberrystore.services/');
+        await this.page.goto('https://cloudberrystore.services/', {
+            waitUntil: 'domcontentloaded'
+        });
     }
 
     async openMyAccount(): Promise<void> {
@@ -44,11 +50,26 @@ export class HomePage {
 
     async openAllLaptopsAndNotebooks(): Promise<void> {
         await this.laptopsAndNotebooksMenu.click();
+
+        await expect(
+            this.showAllLaptopsAndNotebooks
+        ).toBeVisible();
+
         await this.showAllLaptopsAndNotebooks.click();
     }
 
     async goToCheckout(): Promise<void> {
+        await expect(this.checkoutLink).toBeVisible();
+
         await this.checkoutLink.click();
+
+        await this.page.waitForURL(
+            /route=checkout\/checkout/,
+            { timeout: 20000 }
+        );
+
+        await expect(
+            this.page.locator('#content')
+        ).toBeVisible();
     }
 }
-
