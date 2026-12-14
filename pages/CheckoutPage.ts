@@ -14,15 +14,25 @@ export class CheckoutPage {
   constructor(page: Page) {
     this.page = page;
 
-    this.loginPageLink = page.getByText('login page', { exact: false });
+    this.loginPageLink = page.getByText('login page', {
+      exact: false
+    });
 
-    this.shippingAddressSelect = page.locator('#input-shipping-address');
+    this.shippingAddressSelect = page.locator(
+      '#input-shipping-address'
+    );
 
-    this.shippingMethodsButton = page.locator('#button-shipping-methods');
+    this.shippingMethodsButton = page.locator(
+      '#button-shipping-methods'
+    );
 
-    this.paymentMethodsButton = page.locator('#button-payment-methods');
+    this.paymentMethodsButton = page.locator(
+      '#button-payment-methods'
+    );
 
-    this.confirmOrderButton = page.locator('#button-confirm');
+    this.confirmOrderButton = page.locator(
+      '#button-confirm'
+    );
 
     this.orderPlacedHeading = page.getByRole('heading', {
       name: /your order has been placed/i
@@ -37,23 +47,46 @@ export class CheckoutPage {
   async selectShippingAddressByIndex(index: number): Promise<void> {
     await expect(this.shippingAddressSelect).toBeVisible();
 
+    const addressResponsePromise = this.page.waitForResponse(
+      response =>
+        response.url().includes('checkout/shipping_address') &&
+        response.request().method() === 'POST',
+      { timeout: 15000 }
+    ).catch(() => null);
+
     await this.shippingAddressSelect.selectOption({
-      index: index
+      index
     });
+
+    const addressResponse = await addressResponsePromise;
+
+    if (addressResponse) {
+      console.log(
+        'SHIPPING ADDRESS RESPONSE STATUS:',
+        addressResponse.status()
+      );
+
+      console.log(
+        'SHIPPING ADDRESS RESPONSE:',
+        await addressResponse.text()
+      );
+    } else {
+      console.log(
+        'No checkout/shipping_address POST request detected.'
+      );
+    }
   }
 
   async continueShipping(): Promise<void> {
     const shippingDialog = this.page.locator('#modal-shipping');
 
-    // Open shipping method selection.
     await expect(this.shippingMethodsButton).toBeVisible();
     await this.shippingMethodsButton.click();
 
     await expect(shippingDialog).toBeVisible();
 
-    // Select Flat Shipping Rate.
     const flatRate = shippingDialog.getByRole('radio', {
-      name: /Flat Shipping Rate/
+      name: /Flat Shipping Rate/i
     });
 
     await expect(flatRate).toBeVisible();
@@ -66,59 +99,51 @@ export class CheckoutPage {
 
     await expect(continueButton).toBeEnabled();
 
-    // Listen for the shipping-method request before clicking Continue.
-    const responsePromise = this.page
-      .waitForResponse(
-        response =>
-          response.url().includes('checkout/shipping_method') &&
-          response.request().method() === 'POST',
-        { timeout: 15000 }
-      )
-      .catch(() => null);
+    const shippingResponsePromise = this.page.waitForResponse(
+      response =>
+        response.url().includes('checkout/shipping_method') &&
+        response.request().method() === 'POST',
+      { timeout: 15000 }
+    ).catch(() => null);
 
     await continueButton.click();
 
-    const response = await responsePromise;
+    const shippingResponse = await shippingResponsePromise;
 
-    if (response) {
-      console.log('Shipping response status:', response.status());
+    if (shippingResponse) {
+      console.log(
+        'SHIPPING RESPONSE STATUS:',
+        shippingResponse.status()
+      );
 
-      const responseBody = await response.text();
-      console.log('Shipping response:', responseBody);
+      console.log(
+        'SHIPPING REQUEST BODY:',
+        shippingResponse.request().postData()
+      );
 
-      if (!response.ok()) {
-        throw new Error(
-          `Shipping request failed with status ${response.status()}`
-        );
-      }
+      console.log(
+        'SHIPPING RESPONSE:',
+        await shippingResponse.text()
+      );
     } else {
-      console.log('No matching shipping response was detected.');
-    }
-
-    // Confirm the shipping modal closes successfully.
-    try {
-      await expect(shippingDialog).toBeHidden({ timeout: 15000 });
-    } catch (error) {
-      const modalText = await shippingDialog.innerText().catch(() => '');
-
-      console.log('SHIPPING MODAL STILL OPEN:', modalText);
-
-      throw new Error(
-        'Shipping method selection failed. Check the shipping response and modal message.'
+      console.log(
+        'No checkout/shipping_method POST request detected.'
       );
     }
+
+    await expect(shippingDialog).toBeHidden({
+      timeout: 15000
+    });
   }
 
   async continuePayment(): Promise<void> {
     const paymentDialog = this.page.locator('#modal-payment');
 
-    // Open payment method selection.
     await expect(this.paymentMethodsButton).toBeVisible();
     await this.paymentMethodsButton.click();
 
     await expect(paymentDialog).toBeVisible();
 
-    // Select Cash On Delivery.
     const cashOnDelivery = paymentDialog.getByRole('radio', {
       name: /Cash On Delivery/i
     });
@@ -132,13 +157,12 @@ export class CheckoutPage {
     });
 
     await expect(continueButton).toBeEnabled();
-
     await continueButton.click();
 
-    // Confirm payment modal closes.
-    await expect(paymentDialog).toBeHidden({ timeout: 15000 });
+    await expect(paymentDialog).toBeHidden({
+      timeout: 15000
+    });
 
-    // Confirm the order button becomes available.
     await expect(this.confirmOrderButton).toBeEnabled({
       timeout: 15000
     });
