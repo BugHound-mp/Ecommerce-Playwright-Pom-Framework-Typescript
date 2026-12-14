@@ -1,15 +1,11 @@
 {
   "name": "ecommerce-playwright-pom_framework-typescript",
   "version": "1.0.0",
-  "description": "Playwright automation framework using TypeScript and Page Object Model",
-  "type": "commonjs",
+  "description": "Playwright Automation Framework using TypeScript and Page Object Model",
+  "main": "index.js",
   "scripts": {
     "test": "playwright test",
     "test:chromium": "playwright test --project=chromium",
-    "test:firefox": "playwright test --project=firefox",
-    "test:webkit": "playwright test --project=webkit",
-    "test:headed": "playwright test --headed",
-    "test:report": "playwright show-report",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [
@@ -20,9 +16,10 @@
   ],
   "author": "",
   "license": "ISC",
+  "type": "commonjs",
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "typescript": "^5.9.3"
   }
 }
